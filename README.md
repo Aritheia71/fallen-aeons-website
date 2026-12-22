@@ -2,7 +2,7 @@
 
 The website for *The Fallen Aeons: Myrath*, the book, and the game of the same name (called *Embers of Myrath* until 22 December 2026). It was called Forsaken Realms until December 2026; the web address, email and server folder names still use the old name.
 
-A local website prepared for NGINX hosting, with a private author editor. Nothing has been deployed to a server.
+Live at <https://forsakenrealmshq.com>. A Flask website with a private author editor, running in a container behind NGINX.
 
 ## Made with AI
 
@@ -65,7 +65,7 @@ For a complete backup of the local version, choose a destination outside the liv
 
 The timestamped folder includes a SQLite backup plus uploads and account secrets. Keep it private. For a full snapshot during active image uploads, pause editing while taking it. To restore, stop the website, preserve its current `data` folder, replace it with the chosen backup folder, keep ownership and private permissions correct, and start the website. Restore instructions have not been exercised on your production server.
 
-## Server deployment (not applied)
+## Server deployment
 
 ### In a container
 
@@ -95,8 +95,6 @@ This website uses Python 3.11+ with Flask and Waitress. Writing is stored in Pos
 6. Validate the NGINX configuration before reloading and test the public pages, login, draft isolation, edits, and uploads through the real hostname.
 
 The app ignores forwarded client identity headers; behind NGINX, its login throttle groups proxy requests together (10 attempts per 15 minutes). This conservative setting is appropriate for a single-author editor but may temporarily block your login after repeated failed attempts. Sessions expire after two hours. Changing the password invalidates existing author sessions.
-
-No server paths, certificates, running services, or production NGINX configuration have been changed. Server deployment needs your actual host details.
 
 ### Settings for the live site
 

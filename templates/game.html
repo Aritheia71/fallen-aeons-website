@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block content %}
+<main id="main" class="game-page">
+  <section class="game-hero">
+    <p class="eyebrow">The game</p>
+    <h1>The Fallen Aeons: Myrath</h1>
+    <div class="gold-rule"></div>
+    <p class="lede">One story. Read it, or play it.</p>
+    <p class="game-status">Stylized 3D open-world action RPG · In development</p>
+    <div class="actions"><a class="button primary" href="/chapters">Read the story</a><a class="button" href="https://discord.gg/SWPc6RdeQu" target="_blank" rel="noopener noreferrer">Follow along on Discord</a></div>
+  </section>
+  <section class="game-panel"><p class="eyebrow">About the game</p><div class="prose">{{ intro|markdown }}</div></section>
+  {% for name,items in groups %}
+  <section class="game-panel" aria-labelledby="game-{{ loop.index }}">
+    <h2 id="game-{{ loop.index }}">{{ name }}</h2>
+    <div class="{{ 'game-log' if name=='Devlog' else 'game-grid' }}">
+    {% for item in items %}
+      <article class="game-item">
+        {% if item.image %}<a href="/artwork/image/{{ item.image }}" target="_blank" rel="noopener"><img src="/artwork/image/{{ item.image }}" alt="{{ item.title }}" loading="lazy"></a>{% endif %}
+        <h3>{{ item.title }}</h3>
+        {% if item.file and item.file|is_audio %}<audio controls preload="none" src="/game/play/{{ item.id }}" aria-label="{{ item.title }}"></audio>{% elif item.file and item.file|is_video %}<video controls loop playsinline preload="metadata" src="/game/play/{{ item.id }}" aria-label="{{ item.title }}"></video>{% endif %}
+        <div class="prose">{{ item.body|markdown }}</div>
+        {% if item.file and item.download %}<a class="button" href="/game/download/{{ item.id }}">Download {{ item.file_name }}</a>{% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+  {% else %}
+  <section class="game-panel game-empty"><h2>The workshop is opening</h2><p>Assets, animations, characters, places, music and notes from making the game will appear here as I build them.</p></section>
+  {% endfor %}
+  <section class="game-panel" aria-labelledby="asset-rules"><h2 id="asset-rules">Using my assets</h2><div class="prose"><p>Every asset you can download on this page is free to use in your own projects. There are only two rules:</p><ol><li><strong>Give credit.</strong> Put “Ariella Laurent” in your credits.</li><li><strong>Don’t sell them.</strong> You may not sell my assets, on their own or in a pack.</li></ol></div></section>
+</main>
+{% endblock %}

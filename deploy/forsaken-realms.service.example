@@ -1,0 +1,23 @@
+[Unit]
+Description=Forsaken Realms website
+After=network.target
+
+[Service]
+Type=simple
+User=forsaken-realms
+Group=forsaken-realms
+WorkingDirectory=/opt/forsaken-realms
+Environment=FR_DATA=/var/lib/forsaken-realms
+Environment=FR_HTTPS=1
+Environment=PORT=8765
+ExecStart=/opt/forsaken-realms/.venv/bin/python /opt/forsaken-realms/app.py
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/forsaken-realms
+
+[Install]
+WantedBy=multi-user.target

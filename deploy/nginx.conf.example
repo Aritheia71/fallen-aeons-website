@@ -1,0 +1,17 @@
+# Merge the location below into YOUR existing HTTPS server block.
+# Do not replace another site's server configuration with this example.
+# TLS certificates, domain, and server installation paths are deployment-specific.
+# The Python app binds to loopback port 8765; NGINX serves as its public entry point.
+
+location / {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 120m;
+}
+
+# Never expose the project directory as an NGINX document root.
+# data/ contains private drafts, uploads, password hashes, and session secrets.
+# The application controls which uploaded images are public.

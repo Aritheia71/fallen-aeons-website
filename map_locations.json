@@ -1,0 +1,17 @@
+[
+  {"name":"Eldoria","x":41,"y":67,"lore_title":"Eldoria"},
+  {"name":"Sylvandor","x":74,"y":42,"lore_title":"Sylvandor"},
+  {"name":"Heartroot","x":80,"y":38,"lore_title":"HeartRoot"},
+  {"name":"Ashenwood","x":72,"y":50,"lore_title":"Ashenwood"},
+  {"name":"Silvermere Lake","x":65,"y":39,"lore_title":"Silvermere Lake"},
+  {"name":"Silverrun River","x":29,"y":26,"lore_title":"Silverrun River"},
+  {"name":"Frostveil Reach","x":66,"y":20,"lore_title":"Frostveil Reach"},
+  {"name":"Kaela’s Village","x":83,"y":17,"lore_title":"Kaela's Village"},
+  {"name":"Northern High Pass","x":49,"y":14,"lore_title":"Northern High Pass"},
+  {"name":"Virille Expanse","x":14,"y":11,"lore_title":"Virille Expanse"},
+  {"name":"Forbidden Woods","x":13,"y":29,"lore_title":"Forbidden Woods"},
+  {"name":"Blighted Wilds","x":19,"y":41,"lore_title":"Blighted Wilds"},
+  {"name":"Crimson Jungle","x":12,"y":50,"lore_title":"Crimson Jungle"},
+  {"name":"Lost Shrine","x":18,"y":61,"lore_title":"Lost Shrine"},
+  {"name":"Obsidian Crater","x":81,"y":65,"lore_title":"Obsidian Crater"}
+]

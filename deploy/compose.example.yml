@@ -1,0 +1,35 @@
+# Example only: change the paths, address and network names to match your server.
+services:
+  fallen-aeons:
+    build: /srv/fallen-aeons-website
+    image: fallen-aeons-website
+    container_name: fallen-aeons
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      FR_DB_HOST: postgres
+      FR_DB_PASSWORD_FILE: /run/secrets/db_password
+      FR_PUBLIC_URL: https://example.com
+      FR_OIDC_ISSUER: https://auth.example.com/application/o/fallen-aeons/
+      FR_OIDC_CLIENT_ID: change-me
+      FR_OIDC_SECRET_FILE: /run/secrets/oidc_secret
+      FR_OIDC_GROUP: website-authors
+    volumes:
+      - /srv/fallen-aeons-data:/data
+      - /srv/fallen-aeons-game:/game
+      - /path/to/secrets:/run/secrets:ro
+      # Uploads wait here while they arrive, so it is on disk and not in memory.
+      - upload-space:/tmp
+    networks: [frontend, backend]
+    # No ports: only NGINX, on the frontend network, can reach it.
+
+volumes:
+  upload-space:
+
+networks:
+  frontend:
+    external: true
+  backend:
+    external: true

@@ -67,6 +67,18 @@ The timestamped folder includes a SQLite backup plus uploads and account secrets
 
 ## Server deployment (not applied)
 
+### In a container
+
+`Dockerfile` builds the program only: no writing, pictures or passwords go into it. `deploy/compose.example.yml` shows how to run it with a read-only system, no published ports, and passwords read from files.
+
+- `/data` and `/game` must belong to user `10001`.
+- Build and start it, then copy the writing once with `move_to_postgres.py` and copy the `uploads` folder into `/data`.
+- In NGINX, use the location block from `deploy/nginx.conf.example` with the container's name in place of `127.0.0.1`.
+
+To update: get the new code, rebuild, and start it again. The writing is not touched.
+
+### Without a container
+
 This website uses Python 3.11+ with Flask and Waitress. Writing is stored in Postgres when `FR_DB_HOST` is set, otherwise in a local SQLite file. NGINX proxies requests to Waitress on loopback. NGINX alone cannot save editor changes.
 
 1. Choose a hostname, HTTPS configuration, installation path, and dedicated service account on your server.
@@ -120,4 +132,4 @@ Tests use an isolated temporary database and cover authentication, CSRF protecti
 
 Location notes remain private. To activate a marker's **Read location lore** link, publish its existing Locations entry in the author editor. On the next map load, the link appears automatically. Saving that entry as a private draft removes the link again. Marker definitions and their matching lore titles are in `map_locations.json`; retain the matching entry title when updating its text. Marker editing and replacement of the map image are currently file-based, not part of the browser editor.
 
-Royal Road, Discord, and the supplied `aritheia@forsakenrealmshq.com` address are linked from the homepage and footer. The email link opens the visitor's email application. Email forwarding has not been configured or tested; that remains the owner's Cloudflare setup.
+Royal Road, Discord, and the contact address are linked from the homepage and footer. The email link opens the visitor's email application.

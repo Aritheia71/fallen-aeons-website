@@ -1,0 +1,11 @@
+# Leave everything out, then let in only what the website needs.
+*
+!app.py
+!database.py
+!signin.py
+!move_to_postgres.py
+!map_locations.json
+!requirements.txt
+!static
+!templates
+**/__pycache__

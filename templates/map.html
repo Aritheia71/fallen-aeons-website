@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}World Map · The Fallen Aeons{% endblock %}
-{% block head %}<script src="/static/map.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ asset('map.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main id="main" class="map-page">
   <div class="map-heading"><div><p class="eyebrow">An atlas of the realms</p><h1>Explore Myrath</h1></div><a class="subtle-link" href="/static/images/world-map.png" target="_blank" rel="noopener">Open full map image</a></div>

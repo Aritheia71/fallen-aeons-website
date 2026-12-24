@@ -12,7 +12,7 @@ COPY app.py database.py signin.py move_to_postgres.py map_locations.json ./
 COPY static static
 COPY templates templates
 
-ENV FR_DATA=/data FR_GAME_FILES=/game FR_HOST=0.0.0.0 FR_HTTPS=1 PORT=8765
+ENV FR_DATA=/data FR_GAME_FILES=/game FR_HOST=0.0.0.0 FR_HTTPS=1 FR_BEHIND_PROXY=1 PORT=8765
 # A plain user with no rights. /data and /game on the server must belong to this number.
 USER 10001:10001
 EXPOSE 8765

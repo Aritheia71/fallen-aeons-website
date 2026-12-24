@@ -1,5 +1,5 @@
-import functools, hashlib, io, json, os, re, secrets, time
-from datetime import timedelta
+import functools, hashlib, hmac, io, ipaddress, json, os, re, secrets, time, unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 import bleach
@@ -35,6 +35,15 @@ GAME_FILE_LIMIT = 100*1024*1024
 GAME_INTRO = '''*The Fallen Aeons: Myrath* is also a game: a stylized 3D open-world action RPG. It follows the same story as the book, only this time you play it, and it can show you more of the world along the way.
 
 I'm building it in C++ with raylib and making my own assets for it: characters, creatures, places, animations and sound. Chapter One is in as a base, and the world grows from there.'''
+# Reader comments: where they can be left, and how much one visitor can send.
+COMMENT_KINDS = {'chapter':'chapters'}
+COMMENT_MODES = {'open':'Show new comments straight away', 'approve':'Hold every new comment until I approve it', 'closed':'Closed: no new comments (the ones already there stay)'}
+COMMENTS_PER_15_MINUTES, COMMENTS_PER_DAY = 5, 30
+# More than this from everyone together in one hour looks like an attack, so the rest wait for approval.
+COMMENTS_PER_HOUR_FROM_EVERYONE = 60
+AUTHOR_NAME = 'Ariella Laurent'
+RESERVED_NAMES = {'ariellalaurent', 'aritheia', 'author', 'theauthor', 'admin', 'administrator'}
+LINK = re.compile(r'://|www\.|\[url|<a\s|\b[\w-]+\.(?:com|net|org|info|biz|io|co|ru|cn|xyz|top|shop|site|online|club|link|live|store|app|dev|me|gg|ly)\b', re.I)
 CATEGORIES = ['Characters', 'Species', 'Factions', 'Locations', 'Magic', 'Items', 'Creatures', 'Events', 'History', 'Timeline']
 
 def db(): return database.connect(DATA)
@@ -56,7 +65,24 @@ def entries(kind, public=True):
     with db() as con:
         return con.execute('SELECT * FROM entries WHERE kind=? AND removed=0'+(' AND published=1' if public else '')+' ORDER BY position, title', (kind,)).fetchall()
 
-def render_markdown(source):
+LIST_ITEM = re.compile(r' {0,3}(?:[-*+]|\d{1,2}\.)[ \t]+\S')
+
+def separate_lists(source):
+    # Notes put a list right under a line of text, and the next line right under the list. Markdown wants empty lines there.
+    lines=[]; in_list=in_code=False
+    for line in source.split('\n'):
+        if line.lstrip().startswith('```'): in_code=not in_code
+        if not in_code:
+            if LIST_ITEM.match(line):
+                if lines and lines[-1].strip() and not in_list: lines.append('')
+                in_list=True
+            elif line.strip() and not line[0].isspace():
+                if in_list and lines[-1].strip(): lines.append('')
+                in_list=False
+        lines.append(line)
+    return '\n'.join(lines)
+
+def render_markdown(source, keep_lines=False):
     source = re.sub(r'\A---\s*\n.*?\n---\s*\n', '', source, flags=re.S)
     source = re.sub(r'\{\{([^}]+)\}\}', r'\1', source)
     def wiki(match):
@@ -67,7 +93,7 @@ def render_markdown(source):
     if '[[' in source:
         with db() as con: links={row['title']:row['id'] for row in con.execute("SELECT id,title FROM entries WHERE kind='lore' AND published=1")}
     source=re.sub(r'!?\[\[([^\]]+)\]\]', wiki, source)
-    html=markdown.markdown(source, extensions=['extra','sane_lists'])
+    html=markdown.markdown(separate_lists(source), extensions=['extra','sane_lists']+(['nl2br'] if keep_lines else []))
     return Markup(bleach.clean(html, tags={'p','br','em','strong','h1','h2','h3','h4','ul','ol','li','blockquote','hr','a','code','pre','table','thead','tbody','tr','td','th','del'}, attributes={'a':['href','title']}, protocols=['https','http','mailto'], strip=True))
 app.jinja_env.filters['markdown']=render_markdown
 def character_facts(source):
@@ -86,9 +112,18 @@ app.jinja_env.filters['character_facts']=character_facts
 def render_lore(source):
     # Hide empty template sections only in the public presentation; stored notes are unchanged.
     source=re.sub(r'^#{1,6}[^\n]*\n(?=\s*(?:#{1,6} |\Z))','',source,flags=re.M)
-    return render_markdown(source)
+    # Lore is written as short notes, one to a line, so each line keeps its own line as it does in Obsidian.
+    return render_markdown(source, keep_lines=True)
 app.jinja_env.filters['lore_markdown']=render_lore
 
+
+# The address of a style or script changes when the file does, so browsers never mix an old one with a new page.
+ASSET_VERSION=hashlib.sha256(b''.join(p.read_bytes() for p in sorted((ROOT/'static').glob('*.*')))).hexdigest()[:10]
+@app.template_global()
+def asset(name): return url_for('static',filename=name,v=ASSET_VERSION)
+
+@app.template_filter('day')
+def day(stamp): return f"{datetime.fromisoformat(stamp):%-d %B %Y}"
 
 @app.context_processor
 def context():
@@ -111,6 +146,14 @@ def save_game_file(upload):
     if (GAME_FILES/stored).stat().st_size>GAME_FILE_LIMIT:
         (GAME_FILES/stored).unlink(); abort(413,'Files can be up to 100 MB.')
     return stored, re.sub(r'[^\w .()-]','_',Path(upload.filename).name)[-120:]
+
+def visitor():
+    # Behind NGINX every request arrives from NGINX itself, which passes on the visitor's own address.
+    address=(request.headers.get('X-Real-IP','') if os.environ.get('FR_BEHIND_PROXY')=='1' else '') or request.remote_addr or 'unknown'
+    try: ip=ipaddress.ip_address(address)
+    except ValueError: return 'unknown'
+    # One home usually has a whole /64 of IPv6 addresses.
+    return str(ipaddress.ip_network((ip,64),strict=False)) if ip.version==6 else str(ip)
 
 @app.template_filter('is_audio')
 def is_audio(name): return name.rsplit('.',1)[-1] in AUDIO_TYPES
@@ -152,7 +195,55 @@ def home(): return render_template('home.html',page='home', overview=setting('ov
 def chapters(entry_id=None):
     rows=entries('chapter'); selected=next((r for r in rows if r['id']==entry_id),None) if entry_id else (rows[0] if rows else None)
     if entry_id and not selected: abort(404)
-    return render_template('chapters.html',page='chapters',chapters=rows,selected=selected)
+    return show_chapter(rows,selected)
+
+def show_chapter(rows,selected,draft=None,problem=None):
+    return render_template('chapters.html',page='chapters',chapters=rows,selected=selected,thread=thread(selected,draft,problem) if selected else None)
+
+def comment_mode(): return setting('comments','open')
+
+def thread(entry,draft=None,problem=None):
+    with db() as con: comments=con.execute('SELECT * FROM comments WHERE entry_id=?'+('' if is_admin() else ' AND waiting=0')+' ORDER BY id',(entry['id'],)).fetchall()
+    return dict(entry=entry,comments=comments,mode=comment_mode(),draft=draft or {},problem=problem,is_author=is_admin(),author_name=AUTHOR_NAME)
+
+def tidy(text,lines=False):
+    # Plain text only: no control characters, and none of the marks that make text run backwards.
+    text=''.join(c for c in text.replace('\r\n','\n') if (c=='\n' and lines) or not (unicodedata.category(c) in ['Cc','Cs'] or c in '\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069'))
+    return re.sub(r'\n{3,}','\n\n',text).strip() if lines else ' '.join(text.split())
+
+@app.post('/comment/<int:entry_id>')
+def comment(entry_id):
+    rows=[r for kind in COMMENT_KINDS for r in entries(kind)]; entry=next((r for r in rows if r['id']==entry_id),None)
+    if not entry: abort(404)
+    author=is_admin(); mode=comment_mode()
+    name=AUTHOR_NAME if author else tidy(request.form.get('name','')); body=tidy(request.form.get('body',''),lines=True)
+    def again(problem,code): return show_chapter(rows,entry,dict(name=name,body=body),problem),code
+    if mode=='closed' and not author: return again('Comments are closed at the moment.',403)
+    if not name or not body: return again('Please fill in both your name and your comment.',400)
+    if len(name)>40 or len(body)>2000: return again('Names can be up to 40 characters and comments up to 2,000.',400)
+    plain=''.join(c for c in unicodedata.normalize('NFKC',name).casefold() if c.isalnum())
+    if not author and (not plain or plain in RESERVED_NAMES): return again('Please choose a different name.',400)
+    thanks='Thank you! Your comment is up.'
+    # People never see this box. Spam programs fill in everything they find.
+    if request.form.get('subject'): flash(thanks,'comment'); return redirect(url_for('chapters',entry_id=entry_id)+'#comments')
+    # The address itself is never stored, only a code made from it, and that is gone after a day.
+    code=hmac.new(app.secret_key.encode(),visitor().encode(),'sha256').hexdigest()[:32]; now=time.time()
+    with db() as con:
+        waiting=int(mode=='approve' or bool(LINK.search(name+'\n'+body)))
+        if not author:
+            con.execute('DELETE FROM comment_attempts WHERE stamp<?',(now-86400,))
+            recent=[r['stamp'] for r in con.execute('SELECT stamp FROM comment_attempts WHERE visitor=?',(code,))]
+            too_many=len(recent)>=COMMENTS_PER_DAY or sum(s>now-900 for s in recent)>=COMMENTS_PER_15_MINUTES
+            if not too_many:
+                if con.execute('SELECT COUNT(*) FROM comment_attempts WHERE stamp>?',(now-3600,)).fetchone()[0]>=COMMENTS_PER_HOUR_FROM_EVERYONE: waiting=1
+                con.execute('INSERT INTO comment_attempts(visitor,stamp) VALUES (?,?)',(code,now))
+        else: too_many=False; waiting=0
+        # Pressing the button twice does not post twice.
+        if not too_many and not con.execute('SELECT 1 FROM comments WHERE entry_id=? AND name=? AND body=?',(entry_id,name,body)).fetchone():
+            con.execute('INSERT INTO comments(entry_id,name,body,author,waiting) VALUES (?,?,?,?,?)',(entry_id,name,body,int(author),waiting))
+    if too_many: return again('That is a lot of comments in a short time. Please wait a while and try again.',429)
+    flash('Thank you! Your comment will appear once the author has seen it.' if waiting else thanks,'comment')
+    return redirect(url_for('chapters',entry_id=entry_id)+'#comments')
 
 @app.get('/lore')
 @app.get('/lore/<int:entry_id>')
@@ -204,7 +295,7 @@ def login():
         if request.method=='POST': abort(404)
         return render_template('login.html',page='admin')
     if request.method=='POST':
-        ip=request.remote_addr or 'unknown'; now=time.time()
+        ip=visitor(); now=time.time()
         with db() as con:
             con.execute('DELETE FROM attempts WHERE stamp<?',(now-900,))
             count=con.execute('SELECT COUNT(*) FROM attempts WHERE ip=?',(ip,)).fetchone()[0]
@@ -242,7 +333,10 @@ def logout(): session.clear(); return redirect(url_for('home'))
 
 @app.get('/admin')
 @admin_required
-def admin(): return render_template('admin.html',page='admin',rows={k:entries(k,False) for k in ['chapter','lore','artwork','game']},removed=removed_entries())
+def admin(): return render_template('admin.html',page='admin',rows={k:entries(k,False) for k in ['chapter','lore','artwork','game']},removed=removed_entries(),waiting=waiting_comments())
+
+def waiting_comments():
+    with db() as con: return con.execute('SELECT COUNT(*) FROM comments WHERE waiting=1').fetchone()[0]
 
 def removed_entries():
     with db() as con: return con.execute('SELECT id,kind,title,category FROM entries WHERE removed=1 ORDER BY kind,title').fetchall()
@@ -256,6 +350,28 @@ def remove(action,entry_id):
         if not cur.rowcount: abort(404)
     flash('Removed. You can bring it back from the bottom of this page.' if action=='remove' else 'Brought back as a private draft.')
     return redirect(url_for('admin'))
+
+@app.route('/admin/comments',methods=['GET','POST'])
+@admin_required
+def all_comments():
+    if request.method=='POST':
+        mode=request.form.get('mode')
+        if mode not in COMMENT_MODES: abort(400,'Choose one of the three options.')
+        with db() as con: con.execute('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('comments',mode))
+        flash('Saved: '+COMMENT_MODES[mode]+'.'); return redirect(url_for('all_comments'))
+    with db() as con: rows=con.execute('SELECT c.*, e.title FROM comments c JOIN entries e ON e.id=c.entry_id ORDER BY c.waiting DESC, c.id DESC LIMIT 500').fetchall()
+    return render_template('comments.html',page='admin',rows=rows,mode=comment_mode(),modes=COMMENT_MODES)
+
+@app.post('/admin/comment/<any(delete,approve):action>/<int:comment_id>')
+@admin_required
+def change_comment(action,comment_id):
+    with db() as con:
+        row=con.execute('SELECT entry_id FROM comments WHERE id=?',(comment_id,)).fetchone()
+        if not row: abort(404,'That comment is already gone.')
+        con.execute('DELETE FROM comments WHERE id=?' if action=='delete' else 'UPDATE comments SET waiting=0 WHERE id=?',(comment_id,))
+    done='Comment deleted.' if action=='delete' else 'Comment approved. Readers can see it now.'
+    if request.form.get('back')=='chapter': flash(done,'comment'); return redirect(url_for('chapters',entry_id=row['entry_id'])+'#comments')
+    flash(done); return redirect(url_for('all_comments'))
 
 @app.route('/admin/edit/<kind>',defaults={'entry_id':None},methods=['GET','POST'])
 @app.route('/admin/edit/<kind>/<int:entry_id>',methods=['GET','POST'])
@@ -340,7 +456,7 @@ def settings():
 @admin_required
 def export():
     with db() as con:
-        payload={'entries':[dict(r) for r in con.execute('SELECT * FROM entries')], 'revisions':[dict(r) for r in con.execute('SELECT * FROM revisions')], 'overview':setting('overview'), 'game_intro':setting('game_intro',GAME_INTRO)}
+        payload={'entries':[dict(r) for r in con.execute('SELECT * FROM entries')], 'revisions':[dict(r) for r in con.execute('SELECT * FROM revisions')], 'comments':[dict(r) for r in con.execute('SELECT * FROM comments')], 'overview':setting('overview'), 'game_intro':setting('game_intro',GAME_INTRO)}
     return send_file(io.BytesIO(json.dumps(payload,ensure_ascii=False,indent=2).encode()),mimetype='application/json',as_attachment=True,download_name='fallen-aeons-content.json')
 
 @app.errorhandler(400)

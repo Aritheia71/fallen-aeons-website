@@ -121,6 +121,13 @@
   document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setFull(false);});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')setFull(false);});
   function resume() {
+    // Coming back from posting a comment: stay with the comments, not with the bookmark.
+    if(location.hash==='#comments') {
+      place=Math.min(bookmark.placeIn(chapter),total-1);
+      if(!continuous) paginate();
+      document.getElementById('comments')?.scrollIntoView({behavior:'instant'});
+      setTimeout(()=>{settled=true;},400); return;
+    }
     const elsewhere=location.pathname==='/chapters'&&saving?bookmark.next():null;
     if(elsewhere&&elsewhere.id!==chapter) {
       const note=document.getElementById('elsewhere'), link=note.querySelector('a');

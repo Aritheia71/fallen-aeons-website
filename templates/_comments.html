@@ -1,0 +1,21 @@
+<section id="comments" class="comments" aria-labelledby="comments-title">
+<h2 id="comments-title">Comments{% if thread.comments %} <small>{{ thread.comments|length }}</small>{% endif %}</h2>
+{% for category,message in get_flashed_messages(with_categories=true) if category=='comment' %}<p class="comment-note" role="status">{{ message }}</p>{% endfor %}
+{% for c in thread.comments %}
+<article class="comment{{ ' from-author' if c.author }}">
+<p class="comment-by"><strong>{{ c.name }}</strong>{% if c.author %} <span class="badge">Author</span>{% endif %}{% if c.waiting %} <span class="badge">Waiting for you</span>{% endif %} <time datetime="{{ c.created[:10] }}">{{ c.created|day }}</time></p>
+<p class="comment-body">{{ c.body }}</p>
+{% if thread.is_author %}<div class="comment-tools">{% if c.waiting %}<form method="post" action="/admin/comment/approve/{{ c.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="chapter"><button type="submit">Approve</button></form>{% endif %}<form method="post" action="/admin/comment/delete/{{ c.id }}" data-confirm="Delete this comment by {{ c.name }}? It cannot be brought back."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="chapter"><button type="submit">Delete</button></form></div>{% endif %}
+</article>
+{% else %}<p class="quiet">{{ 'No comments yet.' if thread.mode=='closed' else 'No comments yet. Be the first to say something.' }}</p>{% endfor %}
+{% if thread.problem %}<p class="comment-note problem" role="alert">{{ thread.problem }}</p>{% endif %}
+{% if thread.mode!='closed' or thread.is_author %}
+<form method="post" action="/comment/{{ thread.entry.id }}" class="comment-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if thread.is_author %}<p class="quiet">You are signed in, so this is posted as {{ thread.author_name }} with an Author badge.</p>{% else %}<label for="comment-name">Your name</label><input id="comment-name" name="name" maxlength="40" autocomplete="nickname" required value="{{ thread.draft.name or '' }}">{% endif %}
+<div class="leave-empty" aria-hidden="true"><label for="comment-subject">Leave this empty</label><input id="comment-subject" name="subject" tabindex="-1" autocomplete="off"></div>
+<label for="comment-body">Your comment</label><textarea id="comment-body" name="body" rows="4" maxlength="2000" required>{{ thread.draft.body or '' }}</textarea>
+<div class="comment-send"><button class="button primary" type="submit">Post comment</button><span class="quiet">{{ 'Comments appear once the author has seen them.' if thread.mode=='approve' and not thread.is_author else 'No account or email needed. Please be kind.' }}</span></div>
+</form>
+{% else %}<p class="quiet">Comments are closed.</p>{% endif %}
+</section>

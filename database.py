@@ -25,7 +25,12 @@ def schema():
       image TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT ({now}))''',
       'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
       f'CREATE TABLE IF NOT EXISTS revisions (id {number}, entry_id INTEGER, snapshot TEXT NOT NULL, created TEXT DEFAULT ({now}))',
-      f'CREATE TABLE IF NOT EXISTS attempts (ip TEXT, stamp {stamp})']
+      f'CREATE TABLE IF NOT EXISTS attempts (ip TEXT, stamp {stamp})',
+      f'''CREATE TABLE IF NOT EXISTS comments (
+      id {number}, entry_id INTEGER NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL,
+      author INTEGER NOT NULL DEFAULT 0, waiting INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT ({now}))''',
+      'CREATE INDEX IF NOT EXISTS comments_entry ON comments (entry_id)',
+      f'CREATE TABLE IF NOT EXISTS comment_attempts (visitor TEXT, stamp {stamp})']
 
 
 class Row(dict):

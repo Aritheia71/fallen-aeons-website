@@ -48,8 +48,10 @@ The rules for using downloaded assets (credit, no selling) are at the bottom of 
 - The story, lore and uploaded artwork live in the private `data/` folder or the database, not in this repository. `import_vault.py` was the one-time first import and refuses to run if entries already exist.
 - `design/` holds the original page designs and early screenshots, from when the site was called Forsaken Realms. The website does not use them. The backgrounds it does use are in `static/images/`.
 - Character facts on lore pages come from the note metadata. Empty template headings are hidden in the public view without changing the saved notes.
+- Lore keeps its line breaks and lists the way Obsidian shows them, so short notes do not run together.
 - Cinzel and Literata are served locally, including their font licences. Browsers make no external font requests.
 - On desktop, chapters paginate over the book image. Narrow screens default to continuous reading for legibility; the reader can switch to the two-page book. Very narrow book views scroll horizontally. Font size controls and keyboard left/right navigation are available. **Full view** hides everything except the story; Esc or **Exit full view** brings the page back.
+- Readers can comment under each chapter with just a name. Comments show straight away, except ones with links, which wait for the author. **Reader comments** on the author's desk lists them all, and can switch to approving every comment first or closing them. Comments are plain text, limited per visitor, and no address is stored: only a keyed code that is deleted within about a day, when the next comment arrives.
 
 ## Backups
 
@@ -94,7 +96,7 @@ This website uses Python 3.11+ with Flask and Waitress. Writing is stored in Pos
 5. Merge the location block from `deploy/nginx.conf.example` into the correct HTTPS virtual host. **Do not set the repository or data folder as a public document root.** The application serves only approved static files and published artwork.
 6. Validate the NGINX configuration before reloading and test the public pages, login, draft isolation, edits, and uploads through the real hostname.
 
-The app ignores forwarded client identity headers; behind NGINX, its login throttle groups proxy requests together (10 attempts per 15 minutes). This conservative setting is appropriate for a single-author editor but may temporarily block your login after repeated failed attempts. Sessions expire after two hours. Changing the password invalidates existing author sessions.
+The app ignores forwarded client addresses unless `FR_BEHIND_PROXY=1` is set, which the container does. With it on, the app reads the visitor's address from NGINX's `X-Real-IP` header for the login throttle (10 attempts per 15 minutes) and the comment limits, so only turn it on when NGINX is the only way in. Sessions expire after two hours. Changing the password invalidates existing author sessions.
 
 ### Settings for the live site
 
@@ -102,6 +104,7 @@ The app ignores forwarded client identity headers; behind NGINX, its login throt
 |---|---|
 | `FR_HOST`, `PORT` | Address to listen on. Default `127.0.0.1:8765`; a container needs `0.0.0.0` |
 | `FR_HTTPS=1` | Sign-in cookies only over HTTPS |
+| `FR_BEHIND_PROXY=1` | Trust `X-Real-IP` from NGINX to tell visitors apart |
 | `FR_DATA` | Private folder for uploaded pictures and the session key |
 | `FR_GAME_FILES` | Folder for game sounds, animations and models. Default: `uploads` inside `FR_DATA` |
 | `FR_DB_HOST`, `FR_DB_PORT`, `FR_DB_NAME`, `FR_DB_USER` | Postgres. Name and user default to `forsaken_realms` |

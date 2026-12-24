@@ -10,6 +10,7 @@ class SiteTests(unittest.TestCase):
         self.client=app.test_client()
         with db() as con:
             con.execute('DELETE FROM entries');con.execute('DELETE FROM revisions');con.execute('DELETE FROM attempts')
+            con.execute('DELETE FROM comments');con.execute('DELETE FROM comment_attempts');con.execute("DELETE FROM settings WHERE key='comments'")
     def csrf(self):
         with self.client.session_transaction() as s: return s['csrf']
     def login(self):
@@ -129,5 +130,70 @@ class SiteTests(unittest.TestCase):
         self.login();self.create()
         export=self.client.get('/admin/export');self.assertEqual(export.status_code,200)
         self.assertNotIn('password',json.loads(export.data));self.assertEqual(len(json.loads(export.data)['entries']),1)
+
+    def chapter(self,published=1):
+        with db() as con: return con.execute("INSERT INTO entries(kind,title,body,published) VALUES ('chapter','One','Once',?) RETURNING id",(published,)).fetchone()[0]
+    def say(self,client,entry_id,name='Reader',body='Lovely chapter',address=None,**extra):
+        client.get('/chapters')
+        with client.session_transaction() as s: token=s['csrf']
+        return client.post(f'/comment/{entry_id}',data={'csrf':token,'name':name,'body':body,**extra},headers={'X-Real-IP':address} if address else {})
+    def comments(self):
+        with db() as con: return [dict(r) for r in con.execute('SELECT * FROM comments ORDER BY id')]
+    def test_comment_shows_and_can_be_deleted(self):
+        one=self.chapter();anon=app.test_client()
+        sent=self.say(anon,one,'Zoë 🐉','<script>alert(1)</script>\r\nline two\x00 100% ?');self.assertEqual(sent.status_code,302);self.assertTrue(sent.location.endswith(f'/chapters/{one}#comments'))
+        page=app.test_client().get(f'/chapters/{one}').get_data(as_text=True)
+        self.assertIn('Zoë 🐉',page);self.assertNotIn('<script>alert(1)',page);self.assertIn('line two 100% ?',page);self.assertNotIn('/admin/comment/delete',page)
+        self.say(anon,one,'Zoë 🐉','<script>alert(1)</script>\r\nline two\x00 100% ?');self.assertEqual(len(self.comments()),1)
+        number=self.comments()[0]['id'];anon.get('/chapters')
+        with anon.session_transaction() as s: token=s['csrf']
+        self.assertIn('/admin/login',anon.post(f'/admin/comment/delete/{number}',data={'csrf':token}).location);self.assertEqual(len(self.comments()),1)
+        self.login();self.assertIn(b'/admin/comment/delete',self.client.get(f'/chapters/{one}').data)
+        self.assertIn('Zoë',self.client.get('/admin/comments').get_data(as_text=True))
+        self.assertEqual(self.client.post(f'/admin/comment/delete/{number}',data={'csrf':self.csrf(),'back':'chapter'}).status_code,302);self.assertEqual(self.comments(),[])
+        self.assertEqual(self.client.post(f'/admin/comment/delete/{number}',data={'csrf':self.csrf()}).status_code,404)
+    def test_links_wait_and_robots_are_ignored(self):
+        one=self.chapter();anon=app.test_client()
+        for body in ['see https://spam.example','buy at www.spam','cheap-pills.shop now']: self.say(anon,one,body=body)
+        self.assertEqual([c['waiting'] for c in self.comments()],[1,1,1]);self.assertNotIn(b'cheap-pills',app.test_client().get(f'/chapters/{one}').data)
+        self.login();self.assertIn(b'3 waiting',self.client.get('/admin').data)
+        self.client.post(f"/admin/comment/approve/{self.comments()[2]['id']}",data={'csrf':self.csrf()});self.assertIn(b'cheap-pills',app.test_client().get(f'/chapters/{one}').data)
+        self.say(anon,one,body='robot',subject='x');self.assertEqual(len(self.comments()),3)
+        self.say(anon,one,body='Wait...what?No way.Then he left');self.assertEqual(self.comments()[-1]['waiting'],0)
+    def test_comment_limits_and_names(self):
+        one=self.chapter();draft=self.chapter(0);anon=app.test_client()
+        self.assertEqual(self.say(anon,draft).status_code,404);self.assertEqual(anon.post(f'/comment/{one}',data={'name':'a','body':'b'}).status_code,400)
+        for name,body in [('','x'),('x',' \n '),('x'*41,'x'),('x','x'*2001),('Ariella  Laurent','x'),('ＡＵＴＨＯＲ','x'),('\u202e','x')]: self.assertEqual(self.say(anon,one,name,body).status_code,400,(name,body[:5]))
+        self.assertEqual(self.comments(),[])
+        for n in range(5): self.assertEqual(self.say(anon,one,body=f'c{n}').status_code,302)
+        full=self.say(app.test_client(),one,body='keep my words');self.assertEqual(full.status_code,429);self.assertIn(b'keep my words',full.data);self.assertEqual(len(self.comments()),5)
+    def test_visitors_are_told_apart_behind_the_proxy(self):
+        one=self.chapter()
+        for n in range(5): self.say(app.test_client(),one,body=f'c{n}',address='203.0.113.5')
+        self.assertEqual(self.say(app.test_client(),one,body='x',address='203.0.113.6').status_code,429)  # not behind a proxy: the header is not believed
+        os.environ['FR_BEHIND_PROXY']='1'
+        try:
+            with db() as con: con.execute('DELETE FROM comment_attempts')
+            for n in range(5): self.say(app.test_client(),one,body=f'd{n}',address=f'2001:db8::{n+1}')
+            self.assertEqual(self.say(app.test_client(),one,body='x',address='2001:db8::99').status_code,429)
+            self.assertEqual(self.say(app.test_client(),one,body='x',address='203.0.113.6').status_code,302)
+            with db() as con: self.assertNotIn('203.0.113',str([dict(r) for r in con.execute('SELECT * FROM comment_attempts')]))
+            for n in range(60): self.say(app.test_client(),one,body=f'flood{n}',address=f'198.51.100.{n}')
+            self.assertEqual(self.comments()[-1]['waiting'],1)
+        finally: del os.environ['FR_BEHIND_PROXY']
+    def test_comment_switch_and_author_badge(self):
+        one=self.chapter();anon=app.test_client();self.login();self.client.get('/admin/comments')
+        switch=lambda mode:self.client.post('/admin/comments',data={'csrf':self.csrf(),'mode':mode}).status_code
+        self.assertEqual(switch('nonsense'),400);self.assertEqual(switch('approve'),302);self.say(anon,one);self.assertEqual(self.comments()[0]['waiting'],1)
+        self.assertEqual(switch('closed'),302);self.assertEqual(self.say(anon,one,body='late').status_code,403);self.assertNotIn(b'comment-form',anon.get(f'/chapters/{one}').data)
+        self.say(self.client,one,'ignored','Thank you all, https://example.com');last=self.comments()[-1]
+        self.assertEqual((last['name'],last['author'],last['waiting']),('Ariella Laurent',1,0));self.assertIn(b'>Author<',anon.get(f'/chapters/{one}').data)
+        self.assertIn('comments',json.loads(self.client.get('/admin/export').data))
+    def test_lists_and_lines_read_like_obsidian(self):
+        from app import render_lore
+        page=str(render_lore('## History\nShe left.\n- One\n- Two\n\n## Overview\nQuiet.\nRarely speaks.'))
+        self.assertIn('<li>One</li>',page);self.assertIn('She left.</p>',page);self.assertIn('Quiet.<br',page)
+        goals=str(render_lore('**Short:**\n- One\n**Long:**\n- Two'));self.assertIn('<p><strong>Long:</strong></p>',goals);self.assertEqual(goals.count('<ul>'),2)
+        self.assertNotIn('<br',str(render_markdown('One line\nof a chapter')));self.assertNotIn('<ul',str(render_markdown('```\ntext\n- code\n```')))
 
 if __name__=='__main__':unittest.main()

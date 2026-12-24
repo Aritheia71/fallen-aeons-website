@@ -25,3 +25,6 @@ if (topButton) {
   topButton.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'instant' }));
   update();
 }
+document.querySelectorAll('form[data-confirm]').forEach(form => {
+  form.addEventListener('submit', event => { if (!confirm(form.dataset.confirm)) event.preventDefault(); });
+});

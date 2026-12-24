@@ -3,12 +3,12 @@
 {% block head %}<script src="{{ asset('map.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main id="main" class="map-page">
-  <div class="map-heading"><div><p class="eyebrow">An atlas of the realms</p><h1>Explore Myrath</h1></div><a class="subtle-link" href="/static/images/world-map.png" target="_blank" rel="noopener">Open full map image</a></div>
+  <div class="map-heading"><div><p class="eyebrow">An atlas of the realms</p><h1>Explore Myrath</h1></div><a class="subtle-link" href="/static/images/world-map.webp" target="_blank" rel="noopener">Open full map image</a></div>
   <div class="map-layout">
     <section class="map-frame" aria-label="Interactive world map">
       <div class="map-toolbar" role="group" aria-label="Map controls"><button id="map-out" class="button" type="button" aria-label="Zoom out">−</button><span id="map-zoom" role="status" aria-live="polite">100%</span><button id="map-in" class="button" type="button" aria-label="Zoom in">+</button><button id="map-fit" class="button" type="button">Fit map</button><button id="map-pins" class="button" type="button" aria-pressed="true">Location markers</button></div>
       <div id="map-viewport" class="map-viewport" tabindex="0" aria-label="Myrath map: use arrow keys to pan, plus or minus to zoom, and zero to fit the map" aria-describedby="map-help">
-        <div id="map-scene" class="map-scene"><img id="world-map" src="/static/images/world-map.png" alt="Illustrated map of Myrath, with its settlements, regions, rivers, and legend" draggable="false">
+        <div id="map-scene" class="map-scene"><img id="world-map" src="/static/images/world-map.webp" alt="Illustrated map of Myrath, with its settlements, regions, rivers, and legend" draggable="false">
         {% for place in places %}<button type="button" class="map-pin" data-place="{{ place.key }}" data-x="{{ place.x }}" data-y="{{ place.y }}" aria-label="Explore {{ place.name }}" aria-pressed="false"><span aria-hidden="true">◆</span><span class="pin-label">{{ place.name }}</span></button>{% endfor %}
         </div>
       </div>

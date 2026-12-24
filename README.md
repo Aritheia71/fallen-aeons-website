@@ -46,7 +46,7 @@ The rules for using downloaded assets (credit, no selling) are at the bottom of 
 ## Content and design
 
 - The story, lore and uploaded artwork live in the private `data/` folder or the database, not in this repository. `import_vault.py` was the one-time first import and refuses to run if entries already exist.
-- `design/` holds the original page designs and early screenshots, from when the site was called Forsaken Realms. The website does not use them. The backgrounds it does use are in `static/images/`.
+- `design/` holds the original page designs and early screenshots, from when the site was called Forsaken Realms. The website does not use them. The backgrounds it does use are in `static/images/`. `design/originals/` keeps the full-size originals of pictures that were turned into WebP.
 - Character facts on lore pages come from the note metadata. Empty template headings are hidden in the public view without changing the saved notes.
 - Lore keeps its line breaks and lists the way Obsidian shows them, so short notes do not run together.
 - Cinzel and Literata are served locally, including their font licences. Browsers make no external font requests.

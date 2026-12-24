@@ -98,6 +98,10 @@ class SiteTests(unittest.TestCase):
         self.assertIn(b'Removed entries (1)',self.client.get('/admin').data)
         self.client.post(f'/admin/restore_entry/{entry_id}',data={'csrf':self.csrf()})
         self.assertEqual(anon.get(f'/lore/{entry_id}').status_code,404);self.assertEqual(self.client.get(f'/admin/edit/lore/{entry_id}').status_code,200)
+    def test_contact_button_and_map_picture(self):
+        anon=app.test_client();self.assertEqual(anon.get('/home').data.count(b'https://embergate.dev/home.html#contact'),2)
+        picture=re.search(r'id="world-map" src="([^"]+)"',anon.get('/map').get_data(as_text=True))[1]
+        got=anon.get(picture);self.assertEqual((got.status_code,got.mimetype),(200,'image/webp'));got.close()
     def test_asset_rules_are_shown(self):
         page=app.test_client().get('/game').data; self.assertIn(b'Using my assets',page); self.assertIn(b'Give credit.',page)
     def test_game_introduction_can_be_edited(self):
